@@ -94,7 +94,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     protected virtual void ConfigureDatabase(IServiceCollection services)
     {
         // AddDbContext options actions accumulate: removing only DbContextOptions would keep
-        // UseMySql, whose AutoDetect fails on the dummy connection string.
+        // UseMySql next to UseSqlite, and EF refuses two database providers.
         services.RemoveAll<DbContextOptions<AppDbContext>>();
         services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
 

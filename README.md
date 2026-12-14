@@ -9,7 +9,7 @@ account lifecycle: registration with email confirmation, password and Google sig
 token rotation, password reset, email change, roles and user administration.
 
 The goal is a backend that stays correct under concurrent requests and doesn't leak who has an
-account, not only one that works on the happy path. 176 integration tests cover the flows, the
+account, not only one that works on the happy path. 180 integration tests cover the flows, the
 security edge cases and the races.
 
 ## Highlights
@@ -83,7 +83,8 @@ sequenceDiagram
 - Short-lived access token plus a rotating refresh token, with a session limit
   (`Jwt:MaxSessionDays`) and a short leeway for parallel tabs (`Jwt:RefreshTokenReuseLeewaySeconds`).
 - Security-stamp check on every request; banned users are rejected immediately.
-- Lockout after failed sign-ins; rate limiting per IP on public endpoints and per user on
+- Lockout after failed sign-ins, answered like a wrong password so it does not reveal the account;
+  rate limiting per IP on public endpoints and per user on
   sensitive account actions; trusted reverse proxies for the real client IP.
 - Expired tokens and codes are cleaned up by a background service.
 
@@ -111,7 +112,8 @@ cp .env.example .env      # fill in every <...>
 docker compose up --build
 ```
 
-The API listens on `http://localhost:8080` and applies migrations on startup. Health check:
+The API listens on `http://localhost:8080` and applies migrations on startup. Data Protection keys
+are kept in the `dataprotection-keys` volume; HTTPS is expected to end at a reverse proxy. Health check:
 `GET http://localhost:8080/health`. With an empty `Resend__ApiKey` in Development, emails with
 their codes are written to the container log.
 
@@ -160,6 +162,9 @@ available and is skipped otherwise. CI runs both suites as separate jobs.
 | `PasswordPolicy`, `Lockout`, `RateLimiting`, `EmailVerification` | password rules, lockout, limits, codes |
 | `ReverseProxy:KnownProxies`, `KnownNetworks` | trusted proxies for the real client IP |
 | `Database:MigrateOnStartup` | apply migrations on startup |
+| `Database:MySqlVersion` | MySQL version the SQL is generated for (no connection needed at startup) |
+| `DataProtection:KeysPath` | folder for Data Protection keys; Docker Compose mounts a volume there |
+| `HttpsRedirection:Enabled` | turn off when TLS ends at a reverse proxy and the app listens only on HTTP |
 
 The app refuses to start if a required key is missing or invalid.
 
@@ -177,7 +182,7 @@ Examples of every request are in [`src/SecureAuth.Api/SecureAuth.Api.http`](src/
 | GET | `/me` | account details |
 | PUT | `/me/profile`, `/me/address` | profile and address |
 | PUT | `/me/password` | change password; returns a new session and signs out other devices |
-| POST | `/me/password` | set a password on a Google-only account |
+| POST | `/me/password` | set a password on a Google-only account; returns a new session and signs out other devices |
 | PUT | `/me/email` | request an email change (code goes to the new address) |
 | POST | `/me/email/confirm` | confirm the new email; returns a new session |
 | DELETE | `/me` | delete the account (password or a fresh Google token) |
@@ -223,10 +228,6 @@ may have registered that address in advance.
 - Rate-limit counters and the email queue are in memory: with several instances each one counts
   separately, and emails still queued when the process stops are lost (codes can be requested
   again).
-- A locked-out account answers sign-in with 423, while an unknown email always gets 401, so
-  lockout reveals that an account exists.
-- Data Protection keys are not persisted; Identity tokens issued before a container restart become
-  invalid.
 
 ## License
 

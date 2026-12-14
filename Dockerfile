@@ -14,5 +14,7 @@ COPY --from=build /app .
 
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
+# Owned by the app user, so the volume mounted here is writable.
+RUN mkdir /keys && chown $APP_UID /keys
 USER $APP_UID
 ENTRYPOINT ["dotnet", "SecureAuth.Api.dll"]

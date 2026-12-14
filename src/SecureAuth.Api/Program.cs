@@ -4,6 +4,7 @@ using System.Text;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
@@ -117,8 +118,23 @@ builder.Services.AddProblemDetails();
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 
+// A fixed version instead of ServerVersion.AutoDetect: AutoDetect opens a connection while
+// services are registered, so the API could not even start while MySQL is unreachable.
+var mySqlVersion = builder.Configuration["Database:MySqlVersion"]
+    ?? throw new InvalidOperationException("Database:MySqlVersion not configured.");
+
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString)));
+    options.UseMySql(connectionString, new MySqlServerVersion(Version.Parse(mySqlVersion))));
+
+// Data Protection keys sign Identity tokens. Without a persistent folder they live inside the
+// container and are regenerated on every restart (ASP.NET logs a warning about it).
+var dataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"];
+if (!string.IsNullOrEmpty(dataProtectionKeysPath))
+{
+    builder.Services.AddDataProtection()
+        .SetApplicationName("SecureAuth.Api")
+        .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
+}
 
 // Fail fast on missing keys: GetValue<int>/<bool> would default to 0/false
 // and silently weaken the password policy.
@@ -380,7 +396,10 @@ else
     app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+// Off when TLS ends at a reverse proxy and the container listens only on HTTP: there is no
+// HTTPS port to redirect to, so the middleware would only log warnings.
+if (app.Configuration.GetValue("HttpsRedirection:Enabled", true))
+    app.UseHttpsRedirection();
 
 app.UseRouting();
 

@@ -116,7 +116,7 @@ public class ProfileService : IProfileService
         return loginResult;
     }
 
-    public async Task<MessageResponseDto> SetPassword(Guid userId, SetPasswordDto dto, CancellationToken ct = default)
+    public async Task<LoginResult> SetPassword(Guid userId, SetPasswordDto dto, CancellationToken ct = default)
     {
         var user = await FindUserAsync(userId);
 
@@ -131,9 +131,15 @@ public class ProfileService : IProfileService
         if (!result.Succeeded)
             throw result.ToException();
 
+        // Same as ChangePassword: the new security stamp already kills access tokens, so the
+        // refresh tokens of other devices must go too; this device gets a fresh pair.
+        await _sessions.RevokeAllAsync(userId, ct);
+        await _codes.CancelEmailChangeAsync(user, ct);
+        var loginResult = await _sessions.StartSessionAsync(user, ct);
+
         _logger.LogInformation("Password set for user {UserId}", user.Id);
 
-        return new MessageResponseDto { Message = "Password set successfully." };
+        return loginResult;
     }
 
     // Step 1: the address changes only after a code sent to it is confirmed, so a stolen session

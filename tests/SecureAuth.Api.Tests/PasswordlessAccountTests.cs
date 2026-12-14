@@ -122,13 +122,48 @@ public class PasswordlessAccountTests : IClassFixture<CustomWebApplicationFactor
         });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        // Setting a password rotates the security stamp: the old access token is rejected, a refreshed one works.
+        // Setting a password rotates the security stamp: the old access token is rejected and
+        // this device continues with the new pair from the response.
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/account/me")).StatusCode);
-        await UseRefreshedTokenAsync(client);
+        var newToken = (await response.Content.ReadFromJsonAsync<AccessTokenResponseDto>())!.AccessToken;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", newToken);
         var after = await client.GetFromJsonAsync<MyInfoResponseDto>("/api/account/me");
         Assert.True(after!.HasPassword);
         var login = await client.PostAsJsonAsync("/api/account/login", new LoginDto { Email = email, Password = NewPassword });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+    }
+
+    [Fact]
+    public async Task GoogleLogin_WithOverlongToken_Returns400()
+    {
+        using var client = _factory.CreateAuthClient();
+
+        var response = await client.PostAsJsonAsync("/api/account/google-login",
+            new GoogleLoginDto { IdToken = new string('a', 4097) });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SetPassword_RevokesSessionsOnOtherDevices()
+    {
+        var email = UniqueEmail("pwless-devices");
+        var subject = $"sub-{Guid.NewGuid():N}";
+        using var phone = await SignInWithGoogleAsync(email, subject);
+        using var laptop = await SignInWithGoogleAsync(email, subject);
+
+        var response = await phone.PostAsJsonAsync("/api/account/me/password", new SetPasswordDto
+        {
+            GoogleIdToken = _factory.Google.IssueToken(email, subject),
+            NewPassword = NewPassword,
+            ConfirmNewPassword = NewPassword
+        });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        // The laptop's refresh token was issued before the password existed and must be dead,
+        // while the phone keeps working with the cookie it just received.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await laptop.PostAsync("/api/account/refresh-token", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await phone.PostAsync("/api/account/refresh-token", null)).StatusCode);
     }
 
     [Fact]

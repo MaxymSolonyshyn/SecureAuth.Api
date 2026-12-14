@@ -120,7 +120,7 @@ Content-Type: application/json
   "confirmNewPassword": "Another456!"
 }
 
-### Set a password (Google account that has none yet). The current access token stops working: call refresh-token afterwards.
+### Set a password (Google account that has none yet). Signs out every other device; the response is a fresh access token (copy it into @accessToken) and a new refresh cookie.
 POST {{host}}/api/account/me/password
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json

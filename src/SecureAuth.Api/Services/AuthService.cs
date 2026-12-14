@@ -238,8 +238,14 @@ public class AuthService : IAuthService
             throw new UnauthorizedAccessException("Invalid login attempt.");
         }
 
+        // A locked account answers exactly like an unknown email or a wrong password: a distinct
+        // status (423) would tell anyone who fails 5 times that the address is registered.
+        // The password is not checked either, or a "correct" answer would leak during lockout.
         if (await _userManager.IsLockedOutAsync(user))
-            throw new AccountLockedException("Account is temporarily locked due to multiple failed login attempts. Try again later.");
+        {
+            _userManager.PasswordHasher.VerifyHashedPassword(new User(), DummyPasswordHash, dto.Password);
+            throw new UnauthorizedAccessException("Invalid login attempt.");
+        }
 
         if (!await _userManager.CheckPasswordAsync(user, dto.Password))
         {

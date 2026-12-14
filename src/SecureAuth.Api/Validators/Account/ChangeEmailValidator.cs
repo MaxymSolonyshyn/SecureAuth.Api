@@ -11,6 +11,7 @@ public class ChangeEmailValidator : AbstractValidator<ChangeEmailDto>
             .ValidEmail();
 
         RuleFor(x => x.CurrentPassword)
-            .NotEmpty().WithMessage("Current password is required.");
+            .NotEmpty().WithMessage("Current password is required.")
+            .MaximumLength(200).WithMessage("Password too long.");
     }
 }

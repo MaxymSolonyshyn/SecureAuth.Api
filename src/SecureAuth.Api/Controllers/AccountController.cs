@@ -178,11 +178,18 @@ public class AccountController : ControllerBase
 
     [HttpPost("me/password")]
     [EnableRateLimiting("account")]
-    public async Task<ActionResult<MessageResponseDto>> SetPassword(SetPasswordDto dto, CancellationToken ct)
+    public async Task<ActionResult<AccessTokenResponseDto>> SetPassword(SetPasswordDto dto, CancellationToken ct)
     {
         var userId = User.GetUserId();
         var result = await _profile.SetPassword(userId, dto, ct);
-        return Ok(result);
+
+        AppendRefreshTokenCookie(result);
+
+        return Ok(new AccessTokenResponseDto
+        {
+            AccessToken = result.AccessToken,
+            Expiration = result.Expiration
+        });
     }
 
     [HttpPut("me/email")]

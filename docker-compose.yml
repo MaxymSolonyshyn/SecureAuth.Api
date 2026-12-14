@@ -36,6 +36,12 @@ services:
       RootAdmin__Email: ${RootAdmin__Email:-}
       RootAdmin__Password: ${RootAdmin__Password:-}
       Database__MigrateOnStartup: "true"
+      # TLS ends at the reverse proxy in front of the container.
+      HttpsRedirection__Enabled: "false"
+      DataProtection__KeysPath: /keys
+    volumes:
+      - dataprotection-keys:/keys
 
 volumes:
   mysql-data:
+  dataprotection-keys:

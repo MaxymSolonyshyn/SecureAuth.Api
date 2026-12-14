@@ -10,7 +10,8 @@ public class SetPasswordValidator : AbstractValidator<SetPasswordDto>
     public SetPasswordValidator(IOptions<IdentityOptions> identityOptions)
     {
         RuleFor(x => x.GoogleIdToken)
-            .NotEmpty().WithMessage("Google ID token is required.");
+            .NotEmpty().WithMessage("Google ID token is required.")
+            .MaximumLength(4096).WithMessage("Google ID token too long.");
 
         RuleFor(x => x.NewPassword)
             .StrongPassword(identityOptions.Value.Password);

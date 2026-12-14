@@ -12,7 +12,8 @@ public class ChangePasswordValidator : AbstractValidator<ChangePasswordDto>
         var policy = identityOptions.Value.Password;
 
         RuleFor(x => x.CurrentPassword)
-            .NotEmpty().WithMessage("Current password is required.");
+            .NotEmpty().WithMessage("Current password is required.")
+            .MaximumLength(200).WithMessage("Password too long.");
 
         RuleFor(x => x.NewPassword)
             .StrongPassword(policy)

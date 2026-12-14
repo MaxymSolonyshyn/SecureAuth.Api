@@ -110,23 +110,62 @@ public class AccountEndpointsTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
-    public async Task Login_AfterMaxFailedAttempts_Returns423Locked()
+    public async Task Login_AfterMaxFailedAttempts_RefusesEvenTheCorrectPassword()
     {
         using var client = _factory.CreateAuthClient();
         var email = UniqueEmail("locktest");
         await client.PostAsJsonAsync("/api/account/register", NewRegisterDto(email));
+        await _factory.ConfirmEmailInDbAsync(email);
 
-        // MaxFailedAccessAttempts = 5: the 5th failure locks the account but still answers 401,
-        // the 6th attempt is the first to see 423.
-        HttpResponseMessage? lastResponse = null;
-        for (var i = 0; i < 6; i++)
+        // MaxFailedAccessAttempts = 5: the 5th failure locks the account.
+        for (var i = 0; i < 5; i++)
         {
-            lastResponse = await client.PostAsJsonAsync("/api/account/login",
+            await client.PostAsJsonAsync("/api/account/login",
                 new LoginDto { Email = email, Password = "wrong-password" });
         }
 
-        Assert.Equal((HttpStatusCode)423, lastResponse!.StatusCode);
+        var response = await client.PostAsJsonAsync("/api/account/login",
+            new LoginDto { Email = email, Password = "Correct123!" });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    [Fact]
+    public async Task Login_LockedAccount_LooksLikeAnUnknownEmail()
+    {
+        using var client = _factory.CreateAuthClient();
+        var email = UniqueEmail("lockoracle");
+        await client.PostAsJsonAsync("/api/account/register", NewRegisterDto(email));
+
+        HttpResponseMessage? locked = null;
+        for (var i = 0; i < 7; i++)
+        {
+            locked = await client.PostAsJsonAsync("/api/account/login",
+                new LoginDto { Email = email, Password = "wrong-password" });
+        }
+        var unknown = await client.PostAsJsonAsync("/api/account/login",
+            new LoginDto { Email = UniqueEmail("nobody"), Password = "wrong-password" });
+
+        // Same status and same message: failing 5 times must not reveal that the address is registered.
+        Assert.Equal(HttpStatusCode.Unauthorized, locked!.StatusCode);
+        Assert.Equal(unknown.StatusCode, locked.StatusCode);
+        var lockedBody = await locked.Content.ReadFromJsonAsync<ProblemBody>();
+        var unknownBody = await unknown.Content.ReadFromJsonAsync<ProblemBody>();
+        Assert.Equal(unknownBody!.Title, lockedBody!.Title);
+    }
+
+    [Fact]
+    public async Task Login_WithOverlongPassword_Returns400()
+    {
+        using var client = _factory.CreateAuthClient();
+
+        var response = await client.PostAsJsonAsync("/api/account/login",
+            new LoginDto { Email = UniqueEmail("long"), Password = new string('a', 201) });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    private sealed record ProblemBody(string? Title);
 
     [Fact]
     public async Task RefreshToken_WithoutCookie_Returns401()

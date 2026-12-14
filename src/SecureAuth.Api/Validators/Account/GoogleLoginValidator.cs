@@ -8,6 +8,7 @@ public class GoogleLoginValidator : AbstractValidator<GoogleLoginDto>
     public GoogleLoginValidator()
     {
         RuleFor(x => x.IdToken)
-            .NotEmpty().WithMessage("Google ID token is required.");
+            .NotEmpty().WithMessage("Google ID token is required.")
+            .MaximumLength(4096).WithMessage("Google ID token too long.");
     }
 }
