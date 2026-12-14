@@ -1,0 +1,194 @@
+# Refresh token: login, google-login, me/email/confirm and refresh-token return it in the
+# "refreshToken" cookie (HttpOnly, SameSite=Strict, Path=/api/account, Secure outside Development),
+# never in the body. VS Code REST Client and Rider resend it automatically. If your client
+# doesn't, copy it from Set-Cookie and add "Cookie: refreshToken=<value>" to the request.
+#
+# Codes are 6 digits. Without a Resend API key in Development they are printed in the app log.
+
+# http profile from launchSettings.json; use http://localhost:8080 with docker compose.
+@host = http://localhost:5235
+# accessToken from the login response
+@accessToken = <access-token>
+
+### Health check
+GET {{host}}/health
+
+### Register
+POST {{host}}/api/account/register
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "password": "Example123!",
+  "confirmPassword": "Example123!"
+}
+
+### Confirm email
+POST {{host}}/api/account/confirm-email
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "code": "123456"
+}
+
+### Resend confirmation code
+POST {{host}}/api/account/resend-confirmation
+Content-Type: application/json
+
+{
+  "email": "user@example.com"
+}
+
+### Log in
+POST {{host}}/api/account/login
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "password": "Example123!"
+}
+
+### Log in with Google (needs Google:ClientId)
+POST {{host}}/api/account/google-login
+Content-Type: application/json
+
+{
+  "idToken": "<google-id-token>"
+}
+
+### Forgot password
+POST {{host}}/api/account/forgot-password
+Content-Type: application/json
+
+{
+  "email": "user@example.com"
+}
+
+### Reset password
+POST {{host}}/api/account/reset-password
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "code": "123456",
+  "newPassword": "Another456!",
+  "confirmNewPassword": "Another456!"
+}
+
+### Refresh the access token (uses the cookie)
+POST {{host}}/api/account/refresh-token
+
+### Log out (uses the cookie)
+POST {{host}}/api/account/logout
+
+### Get my info
+GET {{host}}/api/account/me
+Authorization: Bearer {{accessToken}}
+
+### Update profile (phoneNumber is optional; leaving it out clears it)
+PUT {{host}}/api/account/me/profile
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "firstName": "Jane",
+  "lastName": "Doe",
+  "phoneNumber": "+380000000000"
+}
+
+### Update address
+PUT {{host}}/api/account/me/address
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "street": "1 Example Street",
+  "city": "Kyiv",
+  "postalCode": "01001",
+  "country": "Ukraine"
+}
+
+### Change password. Signs out every other device; the response is a fresh access token (copy it into @accessToken) and a new refresh cookie.
+PUT {{host}}/api/account/me/password
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "Example123!",
+  "newPassword": "Another456!",
+  "confirmNewPassword": "Another456!"
+}
+
+### Set a password (Google account that has none yet). The current access token stops working: call refresh-token afterwards.
+POST {{host}}/api/account/me/password
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "googleIdToken": "<google-id-token>",
+  "newPassword": "Example123!",
+  "confirmNewPassword": "Example123!"
+}
+
+### Request an email change (sends a code to the new address)
+PUT {{host}}/api/account/me/email
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "newEmail": "new.address@example.com",
+  "currentPassword": "Example123!"
+}
+
+### Confirm the email change (returns a new access token and cookie)
+POST {{host}}/api/account/me/email/confirm
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "code": "123456"
+}
+
+### Delete my account (irreversible). Without a password, send "googleIdToken" instead.
+DELETE {{host}}/api/account/me
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "password": "Example123!"
+}
+
+### ---------- Admin: Manager can read, only Admin can change ----------
+
+@userId = <user-guid>
+
+### List users (search matches email and names; pageSize 1-100)
+GET {{host}}/api/admin/users?page=1&pageSize=20&search=example
+Authorization: Bearer {{accessToken}}
+
+### Get one user
+GET {{host}}/api/admin/users/{{userId}}
+Authorization: Bearer {{accessToken}}
+
+### Replace the user's roles (full set; not your own). Their access token stops working, the next refresh carries the new roles.
+PUT {{host}}/api/admin/users/{{userId}}/roles
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "roles": ["User", "Manager"]
+}
+
+### Ban (not yourself, not an Admin). Ends every session; sign-in returns 403 until unbanned.
+POST {{host}}/api/admin/users/{{userId}}/ban
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "reason": "Spam"
+}
+
+### Unban
+DELETE {{host}}/api/admin/users/{{userId}}/ban
+Authorization: Bearer {{accessToken}}

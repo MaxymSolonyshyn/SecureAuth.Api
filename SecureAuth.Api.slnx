@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SecureAuth.Api/SecureAuth.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SecureAuth.Api.Tests/SecureAuth.Api.Tests.csproj" />
+  </Folder>
+</Solution>

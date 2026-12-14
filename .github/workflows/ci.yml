@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore --configuration Release
+
+      # These tests swap MySQL for a file-based SQLite DB; the MySql ones run in the job below.
+      - name: Test
+        run: dotnet test tests/SecureAuth.Api.Tests/SecureAuth.Api.Tests.csproj --no-build --configuration Release --verbosity normal --filter "Category!=MySql"
+
+  mysql-migrations:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      # Starts mysql:8.0 through Testcontainers on the runner's Docker.
+      - name: Test migrations on MySQL
+        run: dotnet test tests/SecureAuth.Api.Tests/SecureAuth.Api.Tests.csproj --configuration Release --verbosity normal --filter "Category=MySql"
+        env:
+          MYSQL_TESTS_REQUIRED: "true"

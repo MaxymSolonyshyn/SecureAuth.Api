@@ -1,0 +1,41 @@
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set it in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?set it in .env}
+      MYSQL_USER: ${MYSQL_USER:?set it in .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set it in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # TCP on purpose: the temporary server used during first-time setup doesn't listen on it.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  api:
+    build: .
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ConnectionStrings__DefaultConnection: ${ConnectionStrings__DefaultConnection:?set it in .env}
+      Jwt__Key: ${Jwt__Key:?set it in .env}
+      Jwt__Issuer: ${Jwt__Issuer:?set it in .env}
+      Jwt__Audience: ${Jwt__Audience:?set it in .env}
+      Jwt__AccessTokenMinutes: ${Jwt__AccessTokenMinutes:?set it in .env}
+      Jwt__RefreshTokenDays: ${Jwt__RefreshTokenDays:?set it in .env}
+      Cors__AllowedOrigins__0: ${Cors__AllowedOrigins__0:?set it in .env}
+      Resend__ApiKey: ${Resend__ApiKey:-}
+      RootAdmin__Email: ${RootAdmin__Email:-}
+      RootAdmin__Password: ${RootAdmin__Password:-}
+      Database__MigrateOnStartup: "true"
+
+volumes:
+  mysql-data:
